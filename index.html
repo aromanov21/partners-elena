@@ -55,6 +55,13 @@ select,input{background:#0d1727;color:var(--text);border:1px solid var(--line);b
 }
 
 .hidden{display:none!important}.login{max-width:460px;margin:7vh auto}.login input{width:100%;margin:6px 0 13px}.login label{display:block;color:var(--muted);font-size:13px}.login-actions{display:flex;gap:8px;flex-wrap:wrap}.login-actions button{flex:1}.sync-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.account-email{color:var(--muted);font-size:13px}.message{color:#ffc2c9;min-height:22px;font-size:13px;margin-top:8px}.status{font-size:12px;color:var(--muted)}.status.ok{color:#6ce0ac}.status.err{color:#ff9aaa}.retention{color:#f5d99b;background:#3a301c;border:1px solid #66512a;padding:11px 13px;border-radius:10px;font-size:13px;margin-top:12px}
+
+.partner-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:18px}
+.partner-card{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:66px;padding:16px;text-align:left;background:linear-gradient(145deg,#214f88,#18375f);border:1px solid #3674bd;border-radius:12px;font-weight:700;font-size:16px}
+.partner-card::before{content:"👤";font-size:22px}
+.partner-card:hover{transform:translateY(-1px);filter:brightness(1.12)}
+#backToPartners{white-space:nowrap}
+@media(max-width:760px){.partner-list{grid-template-columns:1fr;gap:8px}.partner-card{min-height:54px;padding:13px;font-size:14px}}
 </style></head><body><div class="wrap">
 <section id="loginView" class="panel login">
   <h1>Партнёры Елены</h1><div class="sub">Личная таблица учёта партнёров с облачной синхронизацией</div>
@@ -67,25 +74,27 @@ select,input{background:#0d1727;color:var(--text);border:1px solid var(--line);b
 </section>
 <div id="appView" class="hidden">
 <header class="top"><div><h1>Партнёры Елены</h1><div class="sub">Личная таблица учёта партнёров</div><span class="tag">ОБЛАЧНОЕ ХРАНЕНИЕ · СИНХРОНИЗАЦИЯ</span></div><div class="sync-line"><div><div class="account-email" id="accountEmail"></div><div class="status" id="syncStatus">Подключение…</div></div><button id="logoutBtn">Выйти</button></div></header>
-<nav class="nav-tabs" aria-label="Разделы сайта">
-  <button class="nav-tab tile-blue active" data-target="partnersSection"><span class="tile-icon">👥</span><span>Партнёры</span></button>
-  <button class="nav-tab tile-purple" data-target="statsSection"><span class="tile-icon">📊</span><span>Статистика</span></button>
-  <button class="nav-tab tile-yellow" data-target="historySection"><span class="tile-icon">📜</span><span>История</span></button>
-</nav>
-<section class="panel" id="statsSection"><h2>Общая статистика</h2><div class="stats">
-<div class="stat stat-blue"><small>Всего партнёров</small><strong id="sPartners">1</strong></div>
-<div class="stat stat-green"><small>Выполнено ✓</small><strong id="sDone">0</strong></div>
-<div class="stat stat-red"><small>Не выполнено ✕</small><strong id="sFail">0</strong></div>
-<div class="stat stat-purple"><small>Общая оплата</small><strong id="sPay">$0.00</strong></div>
-</div></section>
-<section class="panel" id="partnersSection">
-<div class="toolbar"><span class="partner-title" id="partnerName">Партнёр Елена</span><select id="partnerSelect" aria-label="Выбрать партнёра"></select><button id="addPartner" class="primary">＋ Добавить партнёра</button><button id="rename">Переименовать</button><button id="addRow">＋ Добавить строку</button><button class="danger" id="deletePartner">Удалить партнёра</button></div>
-<div class="table-wrap"><table><thead><tr><th class="num">№</th><th class="day">Понедельник</th><th class="day">Вторник</th><th class="day">Среда</th><th class="day">Четверг</th><th class="day">Пятница</th><th class="day">Суббота</th><th class="day">Воскресенье</th><th>Действия</th></tr></thead><tbody id="tableBody"></tbody></table></div>
-<div class="notice">В первой строке каждого дня указывай оплату и описание. В строках 2–9 — только текст и отметки. Нажимай ✓ или ✕, чтобы добавить отметку в начало ячейки. Для переноса текста на новую строку нажимай Enter. В ячейках можно писать несколько строк: нажми Enter, чтобы перейти на новую строку. Изменения сохраняются автоматически.</div>
-<div class="retention">Автоматическая очистка: каждая запись удаляется через 8 дней после последнего изменения. Список партнёров сохраняется.</div>
+<section class="panel" id="homeSection">
+  <h2>Мои партнёры</h2>
+  <div class="sub">Выберите партнёра, чтобы открыть его таблицу</div>
+  <div id="partnerList" class="partner-list"></div>
+  <div class="toolbar" style="margin-top:16px">
+    <button id="addPartner" class="primary">＋ Добавить партнёра</button>
+  </div>
 </section>
-<div>
-<section class="panel" id="historySection"><h2>История изменений</h2><div class="history" id="history"><div class="muted">Пока изменений нет.</div></div></section>
+
+<section class="panel hidden" id="partnersSection">
+  <div class="toolbar">
+    <button id="backToPartners">← Назад к партнёрам</button>
+    <span class="partner-title" id="partnerName"></span>
+    <button id="rename">Переименовать</button>
+    <button id="addRow" class="primary">＋ Добавить строку</button>
+    <button class="danger" id="deletePartner">Удалить партнёра</button>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th class="num">№</th><th class="day">Понедельник</th><th class="day">Вторник</th><th class="day">Среда</th><th class="day">Четверг</th><th class="day">Пятница</th><th class="day">Суббота</th><th class="day">Воскресенье</th><th>Действия</th></tr></thead><tbody id="tableBody"></tbody></table></div>
+  <div class="notice">В первой строке каждого дня указывай оплату и описание. Для переноса текста на новую строку нажимай Enter. В ячейках можно писать несколько строк: нажми Enter, чтобы перейти на новую строку. Изменения сохраняются автоматически.</div>
+  <div class="retention">Автоматическая очистка: каждая запись удаляется через 8 дней после последнего изменения. Список партнёров сохраняется.</div>
+</section>
 </div>
 </div>
 </div><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -95,22 +104,21 @@ const SUPABASE_URL = "https://jxxzifwrbmvszixhhviy.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_zojvSltSE5-UWMPIQQqrFg_IYxMpgez";
 const RETENTION_MS = 8 * 24 * 60 * 60 * 1000;
 const DAYS = 7;
-let sb = null, user = null, data = {partners:[],history:[]}, activePartnerId = null;
+let sb = null, user = null, data = {partners:[]}, activePartnerId = null;
 let saveTimer = null, saving = false, saveAgain = false;
 const $ = id => document.getElementById(id);
 const dayNames = ['понедельник','вторник','среду','четверг','пятницу','субботу','воскресенье'];
 const shortDays = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 const freshRow = () => ({payments:Array(DAYS).fill(''),paymentUpdatedAt:Array(DAYS).fill(null),unassignedPay:'',unassignedPayUpdatedAt:null,cells:Array(DAYS).fill(''),cellUpdatedAt:Array(DAYS).fill(null)});
 const defaultPartner = name => ({id:crypto.randomUUID(),name,rows:Array.from({length:9},freshRow)});
-function current(){ return data.partners.find(p=>p.id===activePartnerId) || data.partners[0] || null; }
+function current(){ return data.partners.find(p=>p.id===activePartnerId) || null; }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function money(n){return '$'+(Number(n)||0).toFixed(2)}
 function normalizeState(raw){
-  const out={partners:Array.isArray(raw?.partners)?raw.partners:[],history:Array.isArray(raw?.history)?raw.history:[]};
+  const partners=Array.isArray(raw?.partners)?raw.partners:[];
+  const out={partners};
   if(!out.partners.length) out.partners=[defaultPartner('Партнёр Елена')];
   out.partners=out.partners.map((p,pi)=>({id:p.id||crypto.randomUUID(),name:String(p.name||('Партнёр '+(pi+1))),rows:(Array.isArray(p.rows)?p.rows:[]).map(r=>{
     const row={...r};
-    // Совместимость со старой облачной версией: payment/days.
     if(!Array.isArray(row.payments)){row.payments=Array(DAYS).fill('');if(row.payment!==undefined&&String(row.payment)!=='')row.unassignedPay=String(row.payment);delete row.payment;}
     if(!Array.isArray(row.cells)) row.cells=Array.isArray(row.days)?row.days.slice(0,DAYS).map(String):Array(DAYS).fill('');
     delete row.days;
@@ -119,7 +127,6 @@ function normalizeState(raw){
     row.paymentUpdatedAt=Array.isArray(row.paymentUpdatedAt)?row.paymentUpdatedAt.slice(0,DAYS):Array(DAYS).fill(null);
     row.cellUpdatedAt=Array.isArray(row.cellUpdatedAt)?row.cellUpdatedAt.slice(0,DAYS):Array(DAYS).fill(null);
     while(row.paymentUpdatedAt.length<DAYS)row.paymentUpdatedAt.push(null);while(row.cellUpdatedAt.length<DAYS)row.cellUpdatedAt.push(null);
-    // Старые записи без временных меток получают дату миграции, чтобы не исчезнуть сразу.
     for(let d=0;d<DAYS;d++){if(row.payments[d]&&!row.paymentUpdatedAt[d])row.paymentUpdatedAt[d]=new Date().toISOString();if(row.cells[d]&&!row.cellUpdatedAt[d])row.cellUpdatedAt[d]=new Date().toISOString();}
     row.unassignedPay=String(row.unassignedPay??'');if(row.unassignedPay&&!row.unassignedPayUpdatedAt)row.unassignedPayUpdatedAt=new Date().toISOString();
     return row;
@@ -136,38 +143,82 @@ function pruneExpired(){let removed=0;
     }
     if(r.unassignedPay&&isExpired(r.unassignedPayUpdatedAt)){r.unassignedPay='';r.unassignedPayUpdatedAt=null;removed++;}
   }));
-  const before=data.history.length;data.history=data.history.filter(h=>!h.at||!isExpired(h.at));removed+=before-data.history.length;
   return removed;
 }
-function log(message){data.history.unshift({time:new Date().toLocaleString('ru-RU'),at:new Date().toISOString(),message});data.history=data.history.slice(0,250);renderHistory();scheduleSave();}
-function counts(){let done=0,fail=0,pay=0;data.partners.forEach(p=>p.rows.forEach(r=>{r.cells.forEach(v=>{let s=String(v).trim();if(s.startsWith('✓'))done++;if(s.startsWith('✕')||s.startsWith('✗'))fail++;});r.payments.forEach(v=>{let n=Number(String(v).replace(',','.'));if(String(v).trim()!==''&&Number.isFinite(n))pay+=n;});let old=Number(String(r.unassignedPay||'').replace(',','.'));if(String(r.unassignedPay||'').trim()!==''&&Number.isFinite(old))pay+=old;}));return {done,fail,pay};}
-function render(){if(!data.partners.length)data.partners=[defaultPartner('Партнёр Елена')];let idx=data.partners.findIndex(p=>p.id===activePartnerId);if(idx<0){activePartnerId=data.partners[0].id;idx=0;}const p=current();$('partnerName').textContent=p.name;
-  $('partnerSelect').innerHTML=data.partners.map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('');$('partnerSelect').value=String(idx);
-  const body=$('tableBody');body.innerHTML='';p.rows.forEach((r,i)=>{const tr=document.createElement('tr');tr.innerHTML=`<td class="num">${i+1}</td>${r.cells.map((v,d)=>`<td><label class="field-label">💲</label><input type="text" class="cell-input pay-input" data-row="${i}" data-day="${d}" value="${esc(r.payments[d]||'')}" placeholder="💲"><textarea class="cell-input day-input" data-row="${i}" data-day="${d}" rows="3" placeholder="Текст...">${esc(v)}</textarea></td>`).join('')}<td class="row-actions"><button class="danger" data-delete-row="${i}" title="Удалить строку">✕</button></td>`;body.appendChild(tr);});
-  updateStats();renderHistory();}
-function updateStats(){const c=counts();$('sPartners').textContent=data.partners.length;$('sDone').textContent=c.done;$('sFail').textContent=c.fail;$('sPay').textContent=money(c.pay);}
-function renderHistory(){$('history').innerHTML=data.history.length?data.history.map(x=>`<div class="history-item"><span class="muted">${esc(x.time|| (x.at?new Date(x.at).toLocaleString('ru-RU'):''))}</span><br>${esc(x.message||x.action||'Изменение')}</div>`).join(''):'<div class="muted">Пока изменений нет.</div>';}
+function log(message){scheduleSave();}
+function renderHome(){
+  $('partnerList').innerHTML='';
+  data.partners.forEach(p=>{
+    const button=document.createElement('button');
+    button.className='partner-card';
+    button.type='button';
+    button.textContent=p.name;
+    button.addEventListener('click',()=>navigateToPartner(p.id));
+    $('partnerList').appendChild(button);
+  });
+}
+function renderTable(){
+  const p=current();
+  if(!p)return;
+  $('partnerName').textContent=p.name;
+  const body=$('tableBody');body.innerHTML='';
+  p.rows.forEach((r,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="num">${i+1}</td>${r.cells.map((v,d)=>`<td><input type="text" class="cell-input pay-input" data-row="${i}" data-day="${d}" value="${esc(r.payments[d]||'')}" placeholder="💲"><textarea class="cell-input day-input" data-row="${i}" data-day="${d}" rows="3">${esc(v)}</textarea></td>`).join('')}<td class="row-actions"><button class="danger" data-delete-row="${i}" title="Удалить строку">✕</button></td>`;
+    body.appendChild(tr);
+  });
+}
+function routeFromHash(){
+  const match=location.hash.match(/^#partner\/([^/]+)$/);
+  return match?decodeURIComponent(match[1]):null;
+}
+function navigateToPartner(id){
+  activePartnerId=id;
+  location.hash='partner/'+encodeURIComponent(id);
+  renderRoute();
+}
+function navigateHome(){
+  if(location.hash) history.pushState(null,'',location.pathname+location.search);
+  activePartnerId=null;
+  renderRoute();
+}
+function renderRoute(){
+  const requestedId=routeFromHash();
+  if(requestedId && data.partners.some(p=>p.id===requestedId)){
+    activePartnerId=requestedId;
+    $('homeSection').classList.add('hidden');
+    $('partnersSection').classList.remove('hidden');
+    renderTable();
+  }else{
+    activePartnerId=null;
+    $('partnersSection').classList.add('hidden');
+    $('homeSection').classList.remove('hidden');
+    renderHome();
+    if(requestedId) history.replaceState(null,'',location.pathname+location.search);
+  }
+}
 function setStatus(text,kind=''){const el=$('syncStatus');el.textContent=text;el.className='status '+kind;}
 function scheduleSave(){if(!sb||!user)return;setStatus('Есть несохранённые изменения…');clearTimeout(saveTimer);saveTimer=setTimeout(save,650);}
 async function save(){if(!sb||!user)return;if(saving){saveAgain=true;return;}saving=true;try{const {error}=await sb.from('app_data').upsert({user_id:user.id,data,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error;setStatus('Синхронизировано · '+new Date().toLocaleTimeString('ru-RU'),'ok');}catch(e){setStatus('Ошибка сохранения: '+e.message,'err');}finally{saving=false;if(saveAgain){saveAgain=false;save();}}}
 async function load(){setStatus('Загрузка данных…');const {data:record,error}=await sb.from('app_data').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;
   if(record?.data){data=normalizeState(record.data);}else{data=normalizeState({partners:[defaultPartner('Партнёр Елена')],history:[]});}
-  activePartnerId=data.partners[0]?.id||null;const removed=pruneExpired();render();await save();
+  activePartnerId=null;const removed=pruneExpired();renderRoute();await save();
   setStatus(removed?`Синхронизировано · очищено старых записей: ${removed}`:'Синхронизировано · '+new Date().toLocaleTimeString('ru-RU'),'ok');}
 async function showApp(){ $('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('accountEmail').textContent=user?.email||'';try{await load();}catch(e){setStatus('Ошибка загрузки: '+e.message,'err');}}
 async function auth(action){$('loginMsg').textContent='';if(!window.supabase){$('loginMsg').textContent='Не удалось загрузить Supabase. Проверь интернет.';return;}if(SUPABASE_URL.includes('ВСТАВЬТЕ')||SUPABASE_ANON_KEY.includes('ВСТАВЬТЕ')){$('loginMsg').textContent='Сначала вставь адрес проекта и Publishable/anon key в index.html (инструкция в README.txt).';return;}
   sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const email=$('email').value.trim(),password=$('password').value;if(!email||!password){$('loginMsg').textContent='Введи электронную почту и пароль.';return;}if(password.length<6){$('loginMsg').textContent='Пароль должен содержать не менее 6 символов.';return;}
   const result=action==='signup'?await sb.auth.signUp({email,password,options:{emailRedirectTo:'https://aromanov21.github.io/partners-elena/'}}):await sb.auth.signInWithPassword({email,password});if(result.error){$('loginMsg').textContent=result.error.message;return;}if(action==='signup'&&!result.data.session){$('loginMsg').textContent='Аккаунт создан. Подтверди почту по письму, затем войди.';return;}user=result.data.user;await showApp();}
 $('loginBtn').onclick=()=>auth('login');$('signupBtn').onclick=()=>auth('signup');
-$('logoutBtn').onclick=async()=>{if(sb)await sb.auth.signOut();user=null;data={partners:[],history:[]};$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('password').value='';};
-$('addPartner').onclick=()=>{const name=prompt('Название нового партнёра:','Новый партнёр');if(!name?.trim())return;const p=defaultPartner(name.trim());data.partners.push(p);activePartnerId=p.id;render();log('Добавлен партнёр «'+p.name+'»');};
-$('rename').onclick=()=>{const p=current();if(!p)return;const name=prompt('Новое название:',p.name);if(name?.trim()){const old=p.name;p.name=name.trim();render();log('Переименован партнёр «'+old+'» в «'+p.name+'»');}};
-$('deletePartner').onclick=()=>{const p=current();if(!p)return;if(data.partners.length===1){alert('Нельзя удалить последнего партнёра.');return;}if(confirm('Удалить партнёра «'+p.name+'» вместе с его таблицей?')){data.partners=data.partners.filter(x=>x.id!==p.id);activePartnerId=data.partners[0].id;render();log('Удалён партнёр «'+p.name+'»');}};
-$('addRow').onclick=()=>{current().rows.push(freshRow());render();log('Добавлена новая строка');};
-$('partnerSelect').onchange=e=>{activePartnerId=data.partners[+e.target.value]?.id;render();};
-$('tableBody').addEventListener('input',e=>{const t=e.target,r=current()?.rows[+t.dataset.row];if(!r)return;const stamp=new Date().toISOString();if(t.classList.contains('pay-input')){const d=+t.dataset.day;r.payments[d]=t.value;r.paymentUpdatedAt[d]=t.value.trim()?stamp:null;}else if(t.classList.contains('legacy-pay')){r.unassignedPay=t.value;r.unassignedPayUpdatedAt=t.value.trim()?stamp:null;}else if(t.classList.contains('day-input')){const d=+t.dataset.day;r.cells[d]=t.value;r.cellUpdatedAt[d]=t.value.trim()?stamp:null;}else return;updateStats();scheduleSave();});
+$('logoutBtn').onclick=async()=>{if(sb)await sb.auth.signOut();user=null;data={partners:[]};activePartnerId=null;history.replaceState(null,'',location.pathname+location.search);$('appView').classList.add('hidden');$('loginView').classList.remove('hidden');$('password').value='';};
+$('addPartner').onclick=()=>{const name=prompt('Название нового партнёра:','Новый партнёр');if(!name?.trim())return;const p=defaultPartner(name.trim());data.partners.push(p);scheduleSave();navigateToPartner(p.id);};
+$('backToPartners').onclick=()=>navigateHome();
+$('rename').onclick=()=>{const p=current();if(!p)return;const name=prompt('Новое название:',p.name);if(name?.trim()){p.name=name.trim();$('partnerName').textContent=p.name;renderHome();log('Переименован партнёр');}};
+$('deletePartner').onclick=()=>{const p=current();if(!p)return;if(data.partners.length===1){alert('Нельзя удалить последнего партнёра.');return;}if(confirm('Удалить партнёра «'+p.name+'» вместе с его таблицей?')){data.partners=data.partners.filter(x=>x.id!==p.id);scheduleSave();navigateHome();}};
+$('addRow').onclick=()=>{const p=current();if(!p)return;p.rows.push(freshRow());renderTable();log('Добавлена новая строка');};
+window.addEventListener('hashchange',renderRoute);
+window.addEventListener('popstate',renderRoute);
+$('tableBody').addEventListener('input',e=>{const t=e.target,r=current()?.rows[+t.dataset.row];if(!r)return;const stamp=new Date().toISOString();if(t.classList.contains('pay-input')){const d=+t.dataset.day;r.payments[d]=t.value;r.paymentUpdatedAt[d]=t.value.trim()?stamp:null;}else if(t.classList.contains('legacy-pay')){r.unassignedPay=t.value;r.unassignedPayUpdatedAt=t.value.trim()?stamp:null;}else if(t.classList.contains('day-input')){const d=+t.dataset.day;r.cells[d]=t.value;r.cellUpdatedAt[d]=t.value.trim()?stamp:null;}else return;scheduleSave();});
 $('tableBody').addEventListener('change',e=>{const t=e.target;if(t.classList.contains('pay-input'))log('Изменена оплата за '+dayNames[+t.dataset.day]+' в строке '+(+t.dataset.row+1));else if(t.classList.contains('legacy-pay'))log('Изменена старая оплата без указанного дня в строке '+(+t.dataset.row+1));else if(t.classList.contains('day-input'))log('Изменена ячейка: строка '+(+t.dataset.row+1)+', '+shortDays[+t.dataset.day]);});
-$('tableBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mark){const r=current().rows[+b.dataset.row],d=+b.dataset.day;const old=String(r.cells[d]||'').trim();r.cells[d]=(old?old+' ':'')+b.dataset.mark;r.cellUpdatedAt[d]=new Date().toISOString();render();log('Добавлена отметка '+b.dataset.mark+' в строке '+(+b.dataset.row+1));}if(b.dataset.deleteRow!==undefined){const i=+b.dataset.deleteRow;if(confirm('Удалить строку '+(i+1)+'?')){current().rows.splice(i,1);render();log('Удалена строка '+(i+1));}}});
-document.querySelectorAll('.nav-tab').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.nav-tab').forEach(x=>x.classList.toggle('active',x===btn));document.getElementById(btn.dataset.target).scrollIntoView({behavior:'smooth',block:'start'});}));
+$('tableBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mark){const r=current().rows[+b.dataset.row],d=+b.dataset.day;const old=String(r.cells[d]||'').trim();r.cells[d]=(old?old+' ':'')+b.dataset.mark;r.cellUpdatedAt[d]=new Date().toISOString();renderTable();log('Добавлена отметка '+b.dataset.mark+' в строке '+(+b.dataset.row+1));}if(b.dataset.deleteRow!==undefined){const i=+b.dataset.deleteRow;if(confirm('Удалить строку '+(i+1)+'?')){current().rows.splice(i,1);renderTable();log('Удалена строка '+(i+1));}}});
 (async()=>{if(SUPABASE_URL.includes('ВСТАВЬТЕ')||!window.supabase)return;sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const {data:sessionData}=await sb.auth.getSession();if(sessionData.session){user=sessionData.session.user;await showApp();}})();
 </script></body></html>
