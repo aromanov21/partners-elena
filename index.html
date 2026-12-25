@@ -185,7 +185,7 @@ th,td{font-size:8px}
 
 <section class="panel" id="homeSection">
 <h2>Мои партнёры</h2>
-<div class="sub">Выберите основного партнёра, чтобы открыть его таблицу</div>
+<div class="sub">Выберите основного партнёра, чтобы открыть список его партнёров</div>
 <div id="partnerList" class="partner-list"></div>
 <div class="toolbar" style="margin-top:16px">
 <button id="addPartner" class="primary">＋ Добавить партнёра</button>
@@ -203,8 +203,8 @@ th,td{font-size:8px}
 </div>
 
 <div class="partner-view-tabs hidden" id="partnerViewTabs">
-<button type="button" class="partner-view-tab active" id="showMainTable">Таблица партнёра</button>
-<button type="button" class="partner-view-tab" id="showSubpartners">Подпартнёры (0)</button>
+<button type="button" class="partner-view-tab" id="showMainTable">Таблица партнёра</button>
+<button type="button" class="partner-view-tab" id="showSubpartners">Партнёры (0)</button>
 </div>
 
 <div id="mainTableView" class="partner-view-panel">
@@ -229,12 +229,12 @@ th,td{font-size:8px}
 </div>
 
 <div class="subpartners-section partner-view-panel hidden" id="subpartnersSection">
-<h2>Подпартнёры</h2>
-<div class="sub">Только подпартнёры выбранного основного партнёра</div>
+<h2>Партнёры</h2>
+<div class="sub">Список партнёров выбранного основного партнёра</div>
 <div id="subpartnerList" class="partner-list"></div>
-<div id="emptySubpartners" class="empty-subpartners">Пока нет подпартнёров. Нажмите «＋ Добавить подпартнёра», чтобы создать первого.</div>
+<div id="emptySubpartners" class="empty-subpartners">Пока нет партнёров. Нажмите «＋ Добавить партнёра», чтобы создать первого.</div>
 <div class="toolbar" style="margin-top:14px">
-<button id="addPartnerFromTable" class="primary">＋ Добавить подпартнёра</button>
+<button id="addPartnerFromTable" class="primary">＋ Добавить партнёра</button>
 </div>
 </div>
 </section>
@@ -382,7 +382,7 @@ function normalizePartner(p,pi,allowChildren=true){
     id:p.id||crypto.randomUUID(),
     name:String(p.name||('Партнёр '+(pi+1))),
     rows:normalizeRows(p.rows),
-    // Подпартнёры разрешены только у основных партнёров.
+    // Вложенные партнёры разрешены только на один уровень.
     children:allowChildren&&Array.isArray(p.children)
       ?p.children.map((child,i)=>normalizePartner(child,i,false))
       :[]
@@ -505,7 +505,7 @@ function renderTable(){
   });
 }
 
-// Список подпартнёров текущего партнёра
+// Список партнёров выбранного основного партнёра
 function renderSubpartners(){
   const p=current();
   if(!p)return;
@@ -599,7 +599,7 @@ function setMainPartnerView(view){
   subButton.classList.toggle('active',mainPartnerView==='subpartners');
 
   const p=current();
-  subButton.textContent='Подпартнёры ('+(p?.children?.length||0)+')';
+  subButton.textContent='Партнёры ('+(p?.children?.length||0)+')';
 }
 
 function renderRoute(){
@@ -614,29 +614,21 @@ function renderRoute(){
 
     const parent=findParent(p.id);
 
-    if(parent){
-      $('backToPartners').textContent='← К основным партнёрам';
-    }else if(mainPartnerView==='subpartners'){
-      $('backToPartners').textContent='← К общему списку партнёров';
-    }else{
-      $('backToPartners').textContent='← К основным партнёрам';
-    }
+    $('backToPartners').textContent=parent
+      ?'← К основным партнёрам'
+      :'← К общему списку партнёров';
 
-    // Переключатель «Таблица / Подпартнёры» есть только у основных партнёров.
-    $('partnerViewTabs').classList.toggle('hidden',!!parent);
-    $('addRow').classList.toggle('hidden',false);
+    // У основных партнёров только список. Таблица доступна только у партнёров внутри списка.
+    $('partnerViewTabs').classList.add('hidden');
+    $('addRow').classList.toggle('hidden',!parent);
     $('addPartnerFromTable').classList.toggle('hidden',!!parent);
 
     renderPartnerSwitcher();
     renderTable();
     renderSubpartners();
 
-    if(parent){
-      $('mainTableView').classList.remove('hidden');
-      $('subpartnersSection').classList.add('hidden');
-    }else{
-      setMainPartnerView('table');
-    }
+    $('mainTableView').classList.toggle('hidden',!parent);
+    $('subpartnersSection').classList.toggle('hidden',!!parent);
 
   }else{
     activePartnerId=null;
@@ -844,16 +836,8 @@ $('addPartner').onclick=()=>{
 
 // Назад
 $('backToPartners').onclick=()=>{
-  const p=current();
-  const parent=p?findParent(p.id):null;
-
-  // Из открытого подпартнёра и из списка подпартнёров — сразу к основным партнёрам.
-  if(parent || (p && mainPartnerView==='subpartners')){
-    navigateHome();
-    return;
-  }
-
-  navigateBack();
+  // Из таблицы партнёра и из списка партнёров основного партнёра — на общий список.
+  navigateHome();
 };
 
 // Переключение между партнёрами одного уровня
@@ -866,18 +850,18 @@ $('partnerSwitcher').onchange=e=>{
 $('showMainTable').onclick=()=>setMainPartnerView('table');
 $('showSubpartners').onclick=()=>setMainPartnerView('subpartners');
 
-// Добавить подпартнёра к открытому партнёру
+// Добавить партнёра к открытому основному партнёру
 $('addPartnerFromTable').onclick=async()=>{
   const parent=current();
   if(!parent)return;
 
-  // Подпартнёров можно создавать только у основных партнёров.
+  // Партнёров можно создавать только внутри основного партнёра.
   if(findParent(parent.id)){
-    alert('Подпартнёров можно добавлять только у основных партнёров.');
+    alert('Новых партнёров можно добавлять только у основных партнёров.');
     return;
   }
 
-  const name=prompt('Название нового подпартнёра:','Новый подпартнёр');
+  const name=prompt('Название нового партнёра:','Новый партнёр');
   if(!name?.trim())return;
 
   if(!Array.isArray(parent.children))parent.children=[];
@@ -893,7 +877,7 @@ $('addPartnerFromTable').onclick=async()=>{
   const saved=await save();
 
   if(!saved){
-    alert('Не удалось подтвердить сохранение подпартнёра. Посмотри точную ошибку в строке статуса сверху.');
+    alert('Не удалось подтвердить сохранение партнёра. Посмотри точную ошибку в строке статуса сверху.');
   }
 };
 
@@ -931,7 +915,7 @@ $('deletePartner').onclick=()=>{
 
   const message=
     'Удалить партнёра «'+p.name+'»'+
-    ' вместе с его таблицей и всеми его подпартнёрами?';
+    ' вместе с его таблицей и всеми его партнёрами?';
 
   if(!confirm(message))return;
 
