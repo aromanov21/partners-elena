@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220">
-<title>Партнёры Елены</title>
+<title>Партнеры</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--panel2:#18263d;--line:#2a3b56;--text:#edf3ff;--muted:#9aabc4;--accent:#76a9ff;--green:#35c98a;--red:#ff7185}
 *{box-sizing:border-box}
@@ -150,7 +150,7 @@ th,td{font-size:8px}
 <body>
 <div class="wrap">
 <section id="loginView" class="panel login">
-<h1>Партнёры Елены</h1>
+<h1>Партнеры</h1>
 <div class="sub">Личная таблица учёта партнёров с облачной синхронизацией</div>
 <div style="margin-top:20px">
 <label for="email">Электронная почта</label>
@@ -170,7 +170,7 @@ th,td{font-size:8px}
 <div id="appView" class="hidden">
 <header class="top">
 <div>
-<h1>Партнёры Елены</h1>
+<h1>Партнеры</h1>
 <div class="sub">Личная таблица учёта партнёров</div>
 <span class="tag">ОБЛАЧНОЕ ХРАНЕНИЕ · СИНХРОНИЗАЦИЯ</span>
 </div>
@@ -480,14 +480,16 @@ function renderTable(){
       <td class="num">${i+1}</td>
       ${r.cells.map((v,d)=>`
         <td>
-          <input
-            type="text"
-            class="cell-input pay-input"
-            data-row="${i}"
-            data-day="${d}"
-            value="${esc(r.payments[d]||'')}"
-            placeholder="💲"
-          >
+          ${i===0?`
+            <input
+              type="text"
+              class="cell-input pay-input"
+              data-row="${i}"
+              data-day="${d}"
+              value="${esc(r.payments[d]||'')}"
+              placeholder="$"
+            >
+          `:''}
           <textarea
             class="cell-input day-input"
             data-row="${i}"
