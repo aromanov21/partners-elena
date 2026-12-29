@@ -252,6 +252,7 @@ const DAYS = 7;
 
 let sb = null, user = null, data = {partners:[]}, activePartnerId = null;
 let saveTimer = null, saveQueue = Promise.resolve();
+let saveRevision = 0, savedRevision = 0;
 let mainPartnerView = 'table';
 
 const $ = id => document.getElementById(id);
@@ -561,6 +562,8 @@ function routeFromHash(){
 function navigateToPartner(id){
   if(!findPartner(id))return;
 
+  const next=findPartner(id);
+  if(!findParent(next.id))mainPartnerView='table';
   activePartnerId=id;
   location.hash='partner/'+encodeURIComponent(id);
   renderRoute();
@@ -620,17 +623,22 @@ function renderRoute(){
       ?'← К основным партнёрам'
       :'← К общему списку партнёров';
 
-    // У основных партнёров только список. Таблица доступна только у партнёров внутри списка.
-    $('partnerViewTabs').classList.add('hidden');
-    $('addRow').classList.toggle('hidden',!parent);
+    // У основного партнёра доступны и его таблица, и список подпартнёров.
+    // У подпартнёра отображается только его собственная таблица.
+    $('partnerViewTabs').classList.toggle('hidden',!!parent);
+    $('addRow').classList.remove('hidden');
     $('addPartnerFromTable').classList.toggle('hidden',!!parent);
 
     renderPartnerSwitcher();
     renderTable();
     renderSubpartners();
 
-    $('mainTableView').classList.toggle('hidden',!parent);
-    $('subpartnersSection').classList.toggle('hidden',!!parent);
+    if(parent){
+      $('mainTableView').classList.remove('hidden');
+      $('subpartnersSection').classList.add('hidden');
+    }else{
+      setMainPartnerView(mainPartnerView);
+    }
 
   }else{
     activePartnerId=null;
@@ -652,89 +660,239 @@ function setStatus(text,kind=''){
   el.className='status '+kind;
 }
 
+const partnerRevisions = new Map();
+let knownRemotePartnerIds = new Set();
+let realtimeChannel = null;
+let applyingRemoteUpdate = false;
+
+function flattenPartners(partners=data.partners, parentId=null, out=[]){
+  partners.forEach((p,index)=>{
+    out.push({partner:p,parentId,sortOrder:index});
+    flattenPartners(p.children||[],p.id,out);
+  });
+  return out;
+}
+
+function mergePartnerRows(remoteRows, localRows){
+  const a=normalizeRows(remoteRows||[]);
+  const b=normalizeRows(localRows||[]);
+  const count=Math.max(a.length,b.length);
+  const merged=[];
+  for(let i=0;i<count;i++){
+    const rr=a[i]||freshRow(), lr=b[i]||freshRow();
+    const row={...rr};
+    for(let d=0;d<DAYS;d++){
+      const rt=Date.parse(rr.cellUpdatedAt?.[d]||'')||0;
+      const lt=Date.parse(lr.cellUpdatedAt?.[d]||'')||0;
+      if(lt>=rt){row.cells[d]=lr.cells[d]||'';row.cellUpdatedAt[d]=lr.cellUpdatedAt[d]||null;}
+      const rpt=Date.parse(rr.paymentUpdatedAt?.[d]||'')||0;
+      const lpt=Date.parse(lr.paymentUpdatedAt?.[d]||'')||0;
+      if(lpt>=rpt){row.payments[d]=lr.payments[d]||'';row.paymentUpdatedAt[d]=lr.paymentUpdatedAt[d]||null;}
+    }
+    const rLegacy=Date.parse(rr.unassignedPayUpdatedAt||'')||0;
+    const lLegacy=Date.parse(lr.unassignedPayUpdatedAt||'')||0;
+    if(lLegacy>=rLegacy){
+      row.unassignedPay=lr.unassignedPay||'';
+      row.unassignedPayUpdatedAt=lr.unassignedPayUpdatedAt||null;
+    }
+    merged.push(row);
+  }
+  return merged;
+}
+
 function scheduleSave(){
-  if(!sb||!user)return;
-
+  if(!sb||!user||applyingRemoteUpdate)return;
+  saveRevision++;
   setStatus('Есть несохранённые изменения…');
-
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(save,650);
+  saveTimer=setTimeout(()=>{flushSave();},250);
+}
+
+async function writePartner(item){
+  const p=item.partner;
+  const payload={id:p.id,name:p.name,rows:p.rows};
+  let expected=partnerRevisions.get(p.id)??0;
+
+  for(let attempt=0;attempt<3;attempt++){
+    const {data:result,error}=await sb.rpc('save_partner_record',{
+      p_partner_id:p.id,
+      p_parent_id:item.parentId,
+      p_sort_order:item.sortOrder,
+      p_name:p.name,
+      p_payload:payload,
+      p_expected_revision:expected
+    });
+    if(error)throw error;
+
+    const outcome=Array.isArray(result)?result[0]:result;
+    if(outcome?.saved){
+      partnerRevisions.set(p.id,Number(outcome.new_revision));
+      knownRemotePartnerIds.add(p.id);
+      return;
+    }
+
+    // Конфликт другой вкладки/устройства: читаем актуальную запись
+    // и объединяем содержимое ячеек по времени последнего изменения.
+    const {data:remote,error:readError}=await sb.from('partner_records')
+      .select('revision,payload,name,parent_id,sort_order')
+      .eq('user_id',user.id).eq('partner_id',p.id).maybeSingle();
+    if(readError)throw readError;
+    if(!remote)throw new Error('Запись партнёра исчезла в облаке: '+p.name);
+
+    expected=Number(remote.revision);
+    const remotePayload=remote.payload||{};
+    p.rows=mergePartnerRows(remotePayload.rows||[],p.rows);
+    payload.rows=p.rows;
+    const live=findPartner(p.id);
+    if(live)live.rows=JSON.parse(JSON.stringify(p.rows));
+  }
+  throw new Error('Конфликт изменений для «'+p.name+'». Данные оставлены на устройстве; повтори сохранение.');
 }
 
 async function save(){
   if(!sb||!user)return false;
-
-  // Фиксируем снимок данных на момент вызова и ставим запись в очередь.
-  // Это не позволяет более раннему запросу затереть новые изменения.
-  const snapshot=JSON.parse(JSON.stringify(data));
-
-  const write=async()=>{
+  const run=async()=>{
     try{
-      const {error}=await sb.from('app_data').upsert({
-        user_id:user.id,
-        data:snapshot,
-        updated_at:new Date().toISOString()
-      },{onConflict:'user_id'});
+      while(savedRevision<saveRevision){
+        const revision=saveRevision;
+        const snapshot=JSON.parse(JSON.stringify(data));
+        const flat=flattenPartners(snapshot.partners);
+        const currentIds=new Set(flat.map(x=>x.partner.id));
 
-      if(error)throw error;
+        for(const item of flat) await writePartner(item);
 
-      setStatus(
-        'Синхронизировано · '+new Date().toLocaleTimeString('ru-RU'),
-        'ok'
-      );
+        // Удаляем только записи, которые ранее были известны этому клиенту
+        // и действительно отсутствуют в текущем дереве.
+        for(const oldId of [...knownRemotePartnerIds]){
+          if(!currentIds.has(oldId)){
+            const {error}=await sb.from('partner_records')
+              .delete().eq('user_id',user.id).eq('partner_id',oldId);
+            if(error)throw error;
+            knownRemotePartnerIds.delete(oldId);
+            partnerRevisions.delete(oldId);
+          }
+        }
+
+        savedRevision=revision;
+      }
+      setStatus('Синхронизировано · '+new Date().toLocaleTimeString('ru-RU'),'ok');
       return true;
-
     }catch(e){
-      setStatus('Ошибка сохранения: '+e.message,'err');
+      setStatus('Ошибка сохранения: '+(e?.message||String(e)),'err');
       return false;
     }
   };
-
-  const result=saveQueue.then(write,write);
+  const result=saveQueue.then(run,run);
   saveQueue=result.catch(()=>false);
   return result;
 }
 
+async function flushSave(){
+  clearTimeout(saveTimer);
+  saveTimer=null;
+  if(!sb||!user)return false;
+  if(savedRevision===saveRevision)return true;
+  return save();
+}
+
+function buildPartnerTree(records){
+  const byId=new Map();
+  records.forEach(rec=>{
+    const p={...(rec.payload||{}),id:rec.partner_id,name:rec.name||rec.payload?.name,children:[]};
+    byId.set(p.id,{p,rec});
+    partnerRevisions.set(p.id,Number(rec.revision)||1);
+    knownRemotePartnerIds.add(p.id);
+  });
+  const roots=[];
+  const childrenByParent=new Map();
+  records.forEach(rec=>{
+    const item=byId.get(rec.partner_id);
+    if(rec.parent_id&&byId.has(rec.parent_id)){
+      if(!childrenByParent.has(rec.parent_id))childrenByParent.set(rec.parent_id,[]);
+      childrenByParent.get(rec.parent_id).push({item,sort:Number(rec.sort_order)||0});
+    }else{
+      roots.push({item,sort:Number(rec.sort_order)||0});
+    }
+  });
+  const sortItems=items=>items.sort((a,b)=>a.sort-b.sort).map(x=>{
+    const node=x.item.p;
+    const kids=childrenByParent.get(node.id)||[];
+    node.children=sortItems(kids);
+    return node;
+  });
+  return sortItems(roots);
+}
+
+async function refreshFromCloud(){
+  if(!sb||!user||!realtimeChannel)return;
+  if(saveRevision!==savedRevision)return;
+  const {data:records,error}=await sb.from('partner_records')
+    .select('partner_id,parent_id,sort_order,name,payload,revision,updated_at')
+    .eq('user_id',user.id).order('sort_order',{ascending:true});
+  if(error){setStatus('Ошибка синхронизации: '+error.message,'err');return;}
+  applyingRemoteUpdate=true;
+  try{
+    partnerRevisions.clear();
+    knownRemotePartnerIds.clear();
+    data={partners:buildPartnerTree(records||[])};
+    if(!data.partners.length)return;
+    if(activePartnerId&&!findPartner(activePartnerId))activePartnerId=null;
+    renderRoute();
+    setStatus('Обновлено из облака · '+new Date().toLocaleTimeString('ru-RU'),'ok');
+  }finally{applyingRemoteUpdate=false;}
+}
+
+function startRealtime(){
+  if(!sb||!user)return;
+  if(realtimeChannel)sb.removeChannel(realtimeChannel);
+  realtimeChannel=sb.channel('partner-records-'+user.id)
+    .on('postgres_changes',{
+      event:'*',schema:'public',table:'partner_records',filter:'user_id=eq.'+user.id
+    },()=>{refreshFromCloud();})
+    .subscribe();
+}
+
 async function load(){
   setStatus('Загрузка данных…');
+  partnerRevisions.clear();
+  knownRemotePartnerIds.clear();
 
-  const {data:record,error}=await sb
-    .from('app_data')
-    .select('data')
-    .eq('user_id',user.id)
-    .maybeSingle();
-
+  const {data:records,error}=await sb.from('partner_records')
+    .select('partner_id,parent_id,sort_order,name,payload,revision,updated_at')
+    .eq('user_id',user.id).order('sort_order',{ascending:true});
   if(error)throw error;
 
-  if(record?.data){
-    // При первом открытии новая структура создаётся
-    // автоматически, старые таблицы сохраняются.
-    data=normalizeState(record.data);
+  if(records?.length){
+    data={partners:buildPartnerTree(records)};
   }else{
-    data=normalizeState({
-      partners:[defaultPartner('Партнёр Елена')],
-      history:[]
-    });
+    // Безопасный резервный путь: если миграция не создала записей,
+    // читаем старую запись, но не удаляем и не изменяем её.
+    const {data:legacy,error:legacyError}=await sb.from('app_data')
+      .select('data').eq('user_id',user.id).maybeSingle();
+    if(legacyError)throw legacyError;
+    data=legacy?.data?normalizeState(legacy.data):
+      normalizeState({partners:[defaultPartner('Партнёр Елена')]});
+    saveRevision=0;savedRevision=0;
+    saveRevision++;
+    const migrated=await flushSave();
+    if(!migrated)throw new Error('Не удалось перенести данные в новую таблицу. Старая запись app_data сохранена.');
   }
 
   activePartnerId=null;
+  mainPartnerView='table';
+  saveRevision=0;
+  savedRevision=0;
 
   const removed=pruneExpired();
-
   renderRoute();
-
-  // Сохраняем обновлённую структуру в облаке.
-  // Не перезаписываем сообщение об ошибке, если Supabase отказал.
-  const saved=await save();
-
-  if(saved){
-    setStatus(
-      removed
-        ?`Синхронизировано · очищено старых записей: ${removed}`
-        :'Синхронизировано · '+new Date().toLocaleTimeString('ru-RU'),
-      'ok'
-    );
+  if(removed){
+    saveRevision++;
+    const saved=await flushSave();
+    if(saved)setStatus('Синхронизировано · очищено старых записей: '+removed,'ok');
+  }else{
+    setStatus('Данные загружены · '+new Date().toLocaleTimeString('ru-RU'),'ok');
   }
+  startRealtime();
 }
 
 async function showApp(){
@@ -808,6 +966,11 @@ $('signupBtn').onclick=()=>auth('signup');
 
 // Выход
 $('logoutBtn').onclick=async()=>{
+  const saved=await flushSave();
+  if(!saved){
+    alert('Последние изменения не удалось сохранить. Не выходи пока, проверь ошибку в строке синхронизации.');
+    return;
+  }
   if(sb)await sb.auth.signOut();
 
   user=null;
@@ -950,6 +1113,12 @@ $('addRow').onclick=()=>{
 // Изменение адреса страницы
 window.addEventListener('hashchange',renderRoute);
 window.addEventListener('popstate',renderRoute);
+
+// При сворачивании вкладки дополнительно отправляем ожидающие изменения.
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden')flushSave();
+});
+window.addEventListener('pagehide',()=>{ flushSave(); });
 
 // Ввод данных в таблицу
 $('tableBody').addEventListener('input',e=>{
